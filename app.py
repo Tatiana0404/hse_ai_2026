@@ -10,6 +10,50 @@ import streamlit as st
 from sklearn.compose import TransformedTargetRegressor
 
 BASE = Path(__file__).parent
+RAW_COLUMNS = ["name", "year", "km_driven", "fuel", "seller_type",
+               "transmission", "owner", "mileage", "engine", "max_power",
+               "torque", "seats"]
+
+
+def prepare_features(frame):
+    """Пересчитывает производные признаки так же, как в ноутбуке (Часть 4)."""
+    frame = frame.copy()
+
+    # В CSV момент может прийти строкой вида "190Nm@ 2000rpm".
+    if frame["torque"].dtype == object:
+        extracted = frame["torque"].astype(str).str.extract(
+            r"(\d+\.?\d*)\s*(?:Nm|kgm|kg-m)\s*@\s*(\d+)")
+        frame["torque"] = pd.to_numeric(extracted[0], errors="raise")
+        if "max_torque_rpm" not in frame:
+            frame["max_torque_rpm"] = pd.to_numeric(extracted[1], errors="raise")
+
+    # Если обороты не переданы, Pipeline заполнит их медианой из train.
+    if "max_torque_rpm" not in frame:
+        frame["max_torque_rpm"] = np.nan
+
+    for column in ["year", "km_driven", "mileage", "engine", "max_power", "torque", "seats"]:
+        frame[column] = pd.to_numeric(frame[column], errors="raise")
+    if "max_torque_rpm" in frame:
+        frame["max_torque_rpm"] = pd.to_numeric(frame["max_torque_rpm"], errors="raise")
+
+    # Марка в name; полное название нужно для model_name.
+    if "model_name" not in frame:
+        frame["model_name"] = (frame["name"].str.lower().str.strip()
+                               .str.split().str[:2].str.join(" "))
+    frame["name"] = (frame["name"].str.lower().str.strip().str.split().str[0]
+                     .replace({"land": "land rover"}))
+
+    age = 2020 - frame["year"]
+    frame["age_squared"] = age ** 2
+    frame["power_squared"] = frame["max_power"] ** 2
+    frame["power_age"] = frame["max_power"] * age
+    frame["power_per_liter"] = (
+        1000 * frame["max_power"] / frame["engine"].replace(0, np.nan)
+    )
+    frame["log_km"] = np.log1p(frame["km_driven"])
+    return frame
+
+
 st.set_page_config(page_title="Оценка автомобиля", layout="wide")
 st.title("Оценка стоимости автомобиля")
 st.caption("Исторические объявления индийского рынка. Цены в индийских рупиях (INR).")
@@ -54,33 +98,42 @@ with predict_tab:
                 seats = st.selectbox("Число мест", [2, 4, 5, 6, 7, 8, 9, 10, 14], index=2)
             submitted = st.form_submit_button("Рассчитать цену")
         if submitted:
-            row = pd.DataFrame([dict(name=name, year=year, km_driven=km, fuel=fuel,
-                seller_type=seller, transmission=transmission, owner=owner, mileage=mileage,
-                engine=engine, max_power=power, torque=f"{torque}Nm@ {rpm}rpm", seats=seats)])
-            prediction = model.predict(row)[0]
+            row = prepare_features(pd.DataFrame([dict(
+                name=name, year=year, km_driven=km, fuel=fuel,
+                seller_type=seller, transmission=transmission, owner=owner,
+                mileage=mileage, engine=engine, max_power=power,
+                torque=torque, max_torque_rpm=rpm, seats=seats)]))
+            prediction = model.predict(row[artifact["columns"]])[0]
             st.metric("Прогноз цены, INR", f"{prediction:,.0f}")
             if prediction < 0:
                 st.warning("Линейная модель дала отрицательную цену: объект требует ручной оценки.")
     else:
-        st.write("Колонки CSV:", ", ".join(artifact["columns"]))
+        st.write("Обязательные колонки CSV:", ", ".join(RAW_COLUMNS))
+        st.caption("Производные признаки (возраст, мощность на литр, модель и т.д.) "
+                   "рассчитываются автоматически. Для точного прогноза укажите полное "
+                   "название в `name` или готовую колонку `model_name`.")
         st.download_button("Скачать пример CSV", (BASE / "example_input.csv").read_bytes(),
                            "example_input.csv", "text/csv")
         uploaded = st.file_uploader("CSV с заголовками, разделитель — запятая", type="csv")
         if uploaded is not None:
             try:
                 frame = pd.read_csv(uploaded)
-                missing = set(artifact["columns"]) - set(frame.columns)
-                if missing:
-                    st.error("Не хватает колонок: " + ", ".join(sorted(missing)))
+                missing_raw = [c for c in RAW_COLUMNS if c not in frame.columns]
+                if missing_raw:
+                    st.error("Не хватает колонок: " + ", ".join(missing_raw))
                 elif frame.empty:
                     st.error("CSV не содержит строк.")
                 else:
-                    for column in ["year", "km_driven", "seats"]:
-                        frame[column] = pd.to_numeric(frame[column], errors="raise")
-                    frame["predicted_price"] = model.predict(frame[artifact["columns"]])
-                    st.dataframe(frame)
-                    st.download_button("Скачать прогнозы", frame.to_csv(index=False).encode("utf-8-sig"),
-                                       "predictions.csv", "text/csv")
+                    frame = prepare_features(frame)
+                    missing = set(artifact["columns"]) - set(frame.columns)
+                    if missing:
+                        st.error("Не хватает колонок: " + ", ".join(sorted(missing)))
+                    else:
+                        frame["predicted_price"] = model.predict(frame[artifact["columns"]])
+                        st.dataframe(frame)
+                        st.download_button("Скачать прогнозы",
+                                           frame.to_csv(index=False).encode("utf-8-sig"),
+                                           "predictions.csv", "text/csv")
             except (ValueError, TypeError, KeyError) as error:
                 st.error(f"Не удалось обработать CSV: {error}")
     st.info("Оценка относится к рынку и периоду учебных данных. Новые марки и современные автомобили могут оцениваться неточно.")
