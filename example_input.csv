@@ -1,0 +1,6 @@
+name,year,km_driven,fuel,seller_type,transmission,owner,mileage,engine,max_power,torque,seats,max_torque_rpm,age_squared,power_squared,power_age,power_per_liter,log_km,model_name
+mahindra,2010,168000,Diesel,Individual,Manual,First Owner,14.0,2498,112.0,160.0,7,2000.0,100,12544.0,1120.0,44.83586869495596,12.031725210748633,mahindra xylo
+tata,2017,25000,Diesel,Individual,Manual,First Owner,21.5,1497,108.5,260.0,5,1500.0,9,11772.25,325.5,72.47828991315966,10.12667110305036,tata nexon
+honda,2007,218463,Petrol,Individual,Automatic,First Owner,12.9,1799,130.0,172.0,5,4300.0,169,16900.0,1690.0,72.26236798221234,12.294376520218007,honda civic
+honda,2015,173000,Diesel,Individual,Manual,First Owner,25.1,1498,98.6,200.0,5,1750.0,25,9721.96,493.0,65.82109479305741,12.06105265381003,honda city
+tata,2011,70000,Petrol,Individual,Manual,Second Owner,16.5,1172,65.0,160.0,5,2000.0,81,4225.0,585.0,55.460750853242324,11.156264806643742,tata indica
