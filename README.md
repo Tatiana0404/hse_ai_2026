@@ -257,7 +257,7 @@ streamlit run app.py
 
 Приложение опубликовано в Streamlit Community Cloud:
 
-**Ссылка:** _TBD_
+**Ссылка:** [hseai2026-fvodoade3uxrkdal62he2m.streamlit.app](https://hseai2026-fvodoade3uxrkdal62he2m.streamlit.app/)
 
 ## Воспроизводимость
 
